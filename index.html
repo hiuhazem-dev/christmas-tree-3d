@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="referrer" content="origin">
+<title>Christmas Tree 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#03050a;color:#fff;font-family:system-ui,sans-serif}
+canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#musicPanel{position:fixed;top:48px;left:10px;right:10px;z-index:6;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;padding:7px;border:1px solid rgba(255,224,150,.3);border-radius:14px;background:rgba(8,14,24,.82);backdrop-filter:blur(6px)}
+#ytLink{width:min(48vw,280px);min-width:135px;padding:9px 11px;border:1px solid rgba(255,224,150,.4);border-radius:18px;background:#101a29;color:#fff;font-size:12px;outline:none}
+#musicResults{display:none;flex:0 0 100%;width:100%;max-height:34vh;overflow:auto;overscroll-behavior:contain;border-top:1px solid rgba(255,224,150,.2);padding-top:5px}
+.videoResult{display:flex;align-items:center;gap:9px;width:100%;padding:7px;margin:0 0 5px;border:1px solid rgba(255,224,150,.15);border-radius:10px;background:rgba(255,255,255,.06);color:#fff;text-align:left}
+.videoResult img{width:92px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#182333}
+.videoResult span{font-size:12px;line-height:1.35}
+#searchStatus{font-size:12px;color:#d8dce5;padding:7px}
+#musicPanel button{border:1px solid rgba(255,224,150,.45);border-radius:18px;background:rgba(65,48,22,.85);color:#fff2c7;padding:9px 11px;font-size:12px;font-weight:650}
+#ytPlayerWrap{position:fixed;z-index:7;top:105px;left:50%;transform:translateX(-50%);width:min(86vw,360px);padding:6px;background:rgba(8,14,24,.94);border:1px solid rgba(255,224,150,.4);border-radius:12px;display:none}
+#ytPlayer{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:8px}
+#closeMusic{position:absolute;right:8px;top:-13px;border:0;border-radius:50%;width:26px;height:26px;background:#633;color:white;font-size:16px}
+#playerTools{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 2px 0;font-size:11px;color:#d8dce5}
+#audioPlayer{display:none;width:100%;margin-top:7px;height:36px}
+#switchPlayer{border:1px solid rgba(255,224,150,.35);border-radius:12px;background:#202a3a;color:#fff2c7;padding:5px 8px;font-size:11px}
+#controls{position:fixed;left:0;right:0;bottom:38px;display:flex;justify-content:center;align-items:center;gap:7px;padding:0 8px;z-index:5;flex-wrap:wrap}
+#controls button{border:1px solid rgba(255,224,150,.45);border-radius:22px;background:rgba(12,20,32,.82);color:#fff2c7;padding:10px 13px;font-size:13px;font-weight:600;box-shadow:0 2px 12px rgba(0,0,0,.35);backdrop-filter:blur(5px)}
+#controls button:active{background:rgba(105,75,30,.9);transform:scale(.96)}
+#hint{position:fixed;left:0;right:0;bottom:14px;text-align:center;color:#aebbd0;font-size:12px;pointer-events:none;text-shadow:0 1px 5px #000}
+#title{position:fixed;top:14px;left:8px;right:8px;text-align:center;font-size:clamp(15px,4.5vw,22px);font-weight:800;letter-spacing:2px;color:#fff0bd;text-shadow:0 0 7px #f5b942,0 0 16px rgba(255,190,65,.75),0 0 26px rgba(255,220,130,.45);pointer-events:none}
+</style>
+</head>
+<body>
+<div id="title">🎄 GIÁNG SINH VUI VẺ 🎄</div>
+<canvas id="c"></canvas>
+<div id="musicPanel">
+ <input id="ytLink" type="text" placeholder="Nhập tên bài hát hoặc dán link YouTube">
+ <button id="searchYT" type="button">⌕ Tìm trên YouTube</button>
+ <button id="playYT" type="button">▶ Phát cả bài</button>
+ <button id="hideYT" type="button">Ẩn trình phát</button>
+ <div id="musicResults" aria-live="polite"></div>
+</div>
+<div id="ytPlayerWrap">
+ <button id="closeMusic" type="button" aria-label="Đóng">×</button>
+ <iframe id="ytPlayer" title="Trình phát YouTube toàn bài" referrerpolicy="origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+ <div id="playerTools"><span id="playerSource">Phát toàn bộ video YouTube</span><button id="switchPlayer" type="button">Mở trên YouTube</button></div>
+</div>
+<div id="controls">
+ <button id="zoomOut" type="button">− Thu nhỏ</button>
+ <button id="zoomIn" type="button">＋ Phóng to</button>
+ <button id="burst" type="button">✦ Bung hạt</button>
+ <button id="gather" type="button">✧ Thu hạt</button>
+</div>
+<div id="hint">Kéo để xoay camera · Chụm / tách 2 ngón để zoom · Bung/thu toàn bộ cây và trang trí</div>
+<script>
+(()=> {
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+let W,H,dpr,paused=false,t=0,angle=0,last=0,zoom=1.28,burst=0,targetBurst=0,cameraTilt=.22;
+function resize(){dpr=Math.min(devicePixelRatio||1,1.6);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+let seed=7;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+const pts=[];
+const baseY=-1.2,treeH=2.5,treeR=1.15,tiers=5;
+function radius(h){let f=(h*tiers)%1;return treeR*(1-h)*(.62+.38*(1-f))}
+function add(x,y,z,color,start,size=1,motion=0,phase=0,cx=0,cy=0,cz=0){
+ const theta=rand()*Math.PI*2, u=rand()*2-1, planar=Math.sqrt(1-u*u), flight=1.25+rand()*1.45;
+ const bx=Math.cos(theta)*planar*flight+(rand()-.5)*.45;
+ const by=u*flight+(rand()-.5)*.5;
+ const bz=Math.sin(theta)*planar*flight+(rand()-.5)*.45;
+ pts.push({x,y,z,color,start,size,motion,phase,cx,cy,cz,scatter:true,bx,by,bz});
+}
+const greens=['#239044','#30a94f','#45bd5c','#176b32','#5acb69','#27823b'];
+// Tree body, denser near the outside.
+for(let i=0;i<8500;i++){let h=Math.pow(rand(),.85),a=rand()*Math.PI*2,r=radius(h)*(1-Math.pow(rand(),3)*.85);add(r*Math.cos(a),baseY+h*treeH,r*Math.sin(a),greens[Math.floor(rand()*greens.length)],.4+h*2.8+rand()*.25,1.36)}
+// Spiral red garland.
+for(let i=0;i<1400;i++){let h=.07+rand()*.83,a=h*5.5*2*Math.PI,r=radius(h)*1.04;add(r*Math.cos(a),baseY+h*treeH,r*Math.sin(a),'#ff4652',3.4+(h-.07)*2.2,1.45)}
+// Ornaments.
+const baubles=['#e93642','#ffd34e','#4688ff','#ff83c5','#ff9638','#b45be8'];
+for(let i=0;i<18;i++){let h=.08+rand()*.77,a=rand()*Math.PI*2,r=radius(h)*.97,cx=r*Math.cos(a),cy=baseY+h*treeH-.03,cz=r*Math.sin(a);for(let j=0;j<35;j++){let u=rand()*Math.PI*2,v=Math.acos(2*rand()-1),rr=.075;add(cx+rr*Math.sin(v)*Math.cos(u),cy+rr*Math.cos(v),cz+rr*Math.sin(v)*Math.sin(u),baubles[i%baubles.length],4.6+i*.12,1.7)}}
+// Star: a 3D particle cloud that keeps flowing and gently spins.
+const starY=baseY+treeH+.13,starStart=7.05;
+for(let i=0;i<450;i++){let a=rand()*Math.PI*2,r=Math.sqrt(rand());if(r<.45+.55*Math.max(0,Math.cos(5*(a-Math.PI/2))))add(Math.cos(a)*r*.2,starY+Math.sin(a)*r*.2,(rand()-.5)*.07,'#ffe27a',starStart,2.0,.026+rand()*.018,rand()*Math.PI*2,0,starY,0)}
+// Trunk.
+for(let i=0;i<180;i++){let a=rand()*Math.PI*2;add(.12*Math.cos(a),baseY+rand()*.3,.12*Math.sin(a),'#8b5836',.2,1.2)}
+// Gifts around the base.
+const gifts=[['#9664d2','#ffd34e'],['#3cae62','#ed3947'],['#e83b45','#ffd34e'],['#426fe0','#ed3947'],['#e88732','#ffd34e'],['#e83b45','#ffd34e']];
+for(let g=0;g<6;g++){let a=g*Math.PI/3+.15,dist=1.17,cx=dist*Math.cos(a),cz=dist*Math.sin(a),sy=.34+rand()*.13,sx=.42+rand()*.15,sz=.42+rand()*.12,cy=baseY+sy/2;for(let i=0;i<300;i++){let face=Math.floor(rand()*6),u=(rand()-.5),v=(rand()-.5),x,y,z;if(face<2){x=(face?1:-1)*sx/2;y=v*sy;z=u*sz}else if(face<4){x=u*sx;y=(face===3?1:-1)*sy/2;z=v*sz}else{x=u*sx;y=v*sy;z=(face===5?1:-1)*sz/2}let ribbon=Math.abs(x)<.035||Math.abs(z)<.035;add(cx+x,cy+y,cz+z,ribbon?gifts[g][1]:gifts[g][0],8.05+g*.22,2.05,.010+rand()*.007,rand()*Math.PI*2,cx,cy,cz)}}
+// Snow.
+const snow=Array.from({length:180},()=>({x:(rand()-.5)*6,y:-1.2+rand()*3.6,z:(rand()-.5)*6,v:.20+rand()*.36,p:rand()*6.28}));
+function project(p,a){
+let px=p.x,py=p.y,pz=p.z;
+if(p.motion){
+  // Tiny continuous particle orbits preserve the star/box silhouettes.
+  const w=t*1.25+p.phase,dx=Math.cos(w)*p.motion,dz=Math.sin(w*1.13)*p.motion;
+  const lx=px-p.cx,lz=pz-p.cz,spin=t*.44+p.phase*.08;
+  px=p.cx+lx*Math.cos(spin)-lz*Math.sin(spin)+dx;
+  pz=p.cz+lx*Math.sin(spin)+lz*Math.cos(spin)+dz;
+  py+=Math.sin(w*1.17)*p.motion*.7;
+}
+// Spread every tree, ornament, star and gift particle radially from the tree center.
+// The shared burst value eases smoothly in both directions, so gathering restores
+// every particle to its exact original position.
+if(p.scatter && burst>0.0001){
+  // Each particle flies in its own 3D direction; gather restores exact positions.
+  px+=p.bx*burst;
+  py+=p.by*burst;
+  pz+=p.bz*burst;
+}
+let x=px*Math.cos(a)+pz*Math.sin(a),z=-px*Math.sin(a)+pz*Math.cos(a);
+let tilt=cameraTilt,y=py*Math.cos(tilt)-z*Math.sin(tilt);z=py*Math.sin(tilt)+z*Math.cos(tilt);
+let focal=Math.min(W,H)*1.8*zoom,k=focal/(7.5-z);return [W/2+x*k,H*.54-y*k,k,z]}
+function draw(now){if(!last)last=now;let dt=Math.min((now-last)/1000,.05);last=now;if(!paused){t+=dt;angle+=dt*.27}
+burst+=(targetBurst-burst)*Math.min(1,dt*1.8);
+ctx.fillStyle='#03050a';ctx.fillRect(0,0,W,H);
+// subtle ground glow
+let glow=ctx.createRadialGradient(W/2,H*.82,5,W/2,H*.82,Math.min(W,H)*.5);glow.addColorStop(0,'rgba(75,135,185,.19)');glow.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+ // The star glow appears together with the star, never before it.
+  if(t>=starStart){
+   const starPos=project({x:0,y:starY,z:0},angle);
+   const halo=ctx.createRadialGradient(starPos[0],starPos[1],1,starPos[0],starPos[1],Math.min(W,H)*.105);
+   halo.addColorStop(0,'rgba(255,218,105,.22)');
+   halo.addColorStop(.35,'rgba(255,190,65,.09)');
+   halo.addColorStop(1,'rgba(255,180,45,0)');
+   ctx.fillStyle=halo;ctx.fillRect(starPos[0]-Math.min(W,H)*.11,starPos[1]-Math.min(W,H)*.11,Math.min(W,H)*.22,Math.min(W,H)*.22);
+  }
+ // Render particles directly: no per-frame temporary arrays or sorting.
+ctx.shadowBlur=0;
+for(let i=0;i<pts.length;i++){
+ const p=pts[i];
+ if(p.start>t) continue;
+ const q=project(p,angle),x=q[0],y=q[1],k=q[2],z=q[3];
+ if(x<0||x>W||y<0||y>H) continue;
+ const size=Math.max(1,Math.min(4.15,p.size*k/136));
+ ctx.globalAlpha=Math.max(.5,Math.min(1,.62+(z+2.2)/5));
+ ctx.fillStyle=p.color;
+ ctx.fillRect(x,y,size,size);
+}
+ctx.globalAlpha=1;
+ctx.fillStyle='rgba(240,248,255,.8)';
+for(const f of snow){
+ if(!paused){
+  f.y-=f.v*dt;
+  if(f.y<baseY-.1){f.y=2.5;f.x=(rand()-.5)*6}
+  f.x+=Math.sin(t*1.0+f.p)*.065*dt;
+ }
+ const q=project(f,angle),x=q[0],y=q[1],k=q[2];
+ if(x>=0&&x<=W&&y>=0&&y<=H){
+  const size=Math.max(1,k/900);
+  ctx.fillRect(x,y,size,size);
+ }
+}
+requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+
+// Phát TOÀN BỘ video YouTube. Không dùng preview 30 giây.
+const ytInput=document.getElementById('ytLink');
+const ytWrap=document.getElementById('ytPlayerWrap');
+const ytFrame=document.getElementById('ytPlayer');
+const resultsBox=document.getElementById('musicResults');
+const searchBtn=document.getElementById('searchYT');
+let currentVideoId='';
+
+function getYouTubeId(value){
+ const raw=value.trim();
+ try{
+  const u=new URL(raw),host=u.hostname.toLowerCase();
+  let id='';
+  if(host==='youtu.be'||host.endsWith('.youtu.be')) id=u.pathname.split('/').filter(Boolean)[0]||'';
+  else if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtube-nocookie.com'||host.endsWith('.youtube-nocookie.com'))
+   id=u.searchParams.get('v')||((u.pathname.match(/\/(?:embed|shorts|live|v)\/([^/?&]+)/)||[])[1]||'');
+  return /^[A-Za-z0-9_-]{11}$/.test(id)?id:'';
+ }catch(e){return /^[A-Za-z0-9_-]{11}$/.test(raw)?raw:'';}
+}
+function showStatus(message){
+ resultsBox.replaceChildren();
+ const p=document.createElement('div');p.id='searchStatus';p.textContent=message;
+ resultsBox.appendChild(p);resultsBox.style.display='block';
+}
+function playFullVideo(id){
+ if(!/^[A-Za-z0-9_-]{11}$/.test(id)){showStatus('Link YouTube chưa hợp lệ.');return;}
+ currentVideoId=id;
+ const watchUrl='https://www.youtube.com/watch?v='+id;
+ // YouTube blocks some embeds launched from local content:// files (error 153).
+ // On HTTPS, use the official full-length YouTube iframe player.
+ if(location.protocol==='https:'){
+  ytFrame.src='https://www.youtube.com/embed/'+id+'?autoplay=1&playsinline=1&rel=0';
+  document.getElementById('playerSource').textContent='YouTube · phát toàn bộ video';
+  ytWrap.style.display='block';
+ }else{
+  ytFrame.src='about:blank';
+  ytWrap.style.display='none';
+  showStatus('Để nghe cả bài từ file content://, Chrome cần mở YouTube riêng. Nhấn nút bên dưới. Muốn phát ngay trong trang cây thông, cần đưa file lên HTTPS.');
+  const btn=document.createElement('button');
+  btn.type='button';btn.className='videoResult';btn.textContent='▶ Mở và nghe cả bài trên YouTube';
+  btn.addEventListener('click',()=>window.open(watchUrl,'_blank'));
+  resultsBox.appendChild(btn);
+ }
+}
+function searchYouTube(){
+ const q=ytInput.value.trim();
+ if(!q){showStatus('Nhập tên bài hát hoặc dán link YouTube.');ytInput.focus();return;}
+ const id=getYouTubeId(q);
+ if(id){playFullVideo(id);return;}
+ const url='https://www.youtube.com/results?search_query='+encodeURIComponent(q);
+ showStatus('Đã mở kết quả tìm kiếm YouTube. Chọn video, sao chép link rồi dán lại đây để phát cả bài.');
+ window.open(url,'_blank');
+}
+searchBtn.addEventListener('click',searchYouTube);
+ytInput.addEventListener('keydown',e=>{if(e.key==='Enter')searchYouTube();});
+document.getElementById('playYT').addEventListener('click',()=>{
+ const id=getYouTubeId(ytInput.value);
+ if(!id){showStatus('Hãy dán link video YouTube đầy đủ để phát cả bài.');return;}
+ playFullVideo(id);
+});
+document.getElementById('hideYT').addEventListener('click',()=>{
+ ytWrap.style.display='none';
+ ytFrame.src='about:blank';
+});
+document.getElementById('closeMusic').addEventListener('click',()=>{
+ ytFrame.src='about:blank';currentVideoId='';ytWrap.style.display='none';
+});
+document.getElementById('switchPlayer').addEventListener('click',()=>{
+ if(currentVideoId)window.open('https://www.youtube.com/watch?v='+currentVideoId,'_blank');
+});
+// Camera: drag to rotate, wheel or pinch to zoom.
+let dragging=false,lastX=0,lastY=0,pointers=new Map(),pinchStart=0,pinchZoom=1;
+canvas.addEventListener('pointerdown',e=>{
+ dragging=true;lastX=e.clientX;lastY=e.clientY;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ canvas.setPointerCapture(e.pointerId);
+ if(pointers.size===2){const a=[...pointers.values()];pinchStart=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);pinchZoom=zoom}
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!pointers.has(e.pointerId))return;
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size>=2){
+  const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+  if(pinchStart>0)zoom=Math.max(.65,Math.min(2.25,pinchZoom*d/pinchStart));
+ }else if(dragging){
+  const dx=e.clientX-lastX,dy=e.clientY-lastY;
+  angle+=dx*.009;cameraTilt=Math.max(-.65,Math.min(.9,cameraTilt+dy*.006));
+ }
+ lastX=e.clientX;lastY=e.clientY;
+});
+function endPointer(e){pointers.delete(e.pointerId);if(pointers.size<2)pinchStart=0;if(!pointers.size)dragging=false}
+canvas.addEventListener('pointerup',endPointer);
+canvas.addEventListener('pointercancel',endPointer);
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.65,Math.min(2.25,zoom*(e.deltaY<0?1.08:.92)))},{passive:false});
+document.getElementById('zoomIn').addEventListener('click',()=>zoom=Math.min(2.25,zoom*1.25));
+document.getElementById('zoomOut').addEventListener('click',()=>zoom=Math.max(.65,zoom/1.25));
+const burstBtn=document.getElementById('burst'),gatherBtn=document.getElementById('gather');
+function burstOut(){targetBurst=1;paused=false}
+function gatherIn(){targetBurst=0;paused=false}
+burstBtn.addEventListener('click',burstOut);
+gatherBtn.addEventListener('click',gatherIn);
+burstBtn.addEventListener('pointerup',burstOut);
+gatherBtn.addEventListener('pointerup',gatherIn);
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();paused=!paused}else if(e.key.toLowerCase()==='r'){t=0;angle=0;zoom=1.28;cameraTilt=.22;targetBurst=0;paused=false}});
+})();
+</script>
+</body></html>
