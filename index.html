@@ -196,14 +196,39 @@ function playFullVideo(id){
   resultsBox.appendChild(btn);
  }
 }
-function searchYouTube(){
+async function searchYouTube(){
  const q=ytInput.value.trim();
  if(!q){showStatus('Nhập tên bài hát hoặc dán link YouTube.');ytInput.focus();return;}
  const id=getYouTubeId(q);
  if(id){playFullVideo(id);return;}
- const url='https://www.youtube.com/results?search_query='+encodeURIComponent(q);
- showStatus('Đã mở kết quả tìm kiếm YouTube. Chọn video, sao chép link rồi dán lại đây để phát cả bài.');
- window.open(url,'_blank');
+ resultsBox.replaceChildren();
+ resultsBox.style.display='block';
+ const loading=document.createElement('div');loading.id='searchStatus';loading.textContent='Đang tìm bài hát…';resultsBox.appendChild(loading);
+ searchBtn.disabled=true;
+ const instances=['https://inv.nadeko.net','https://invidious.nerdvpn.de','https://invidious.tiekoetter.com'];
+ let videos=null;
+ for(const host of instances){
+  try{
+   const response=await fetch(host+'/api/v1/search?q='+encodeURIComponent(q)+'&type=video&page=1&sort_by=relevance&hl=vi',{headers:{'Accept':'application/json'}});
+   if(!response.ok)continue;
+   const data=await response.json();
+   if(Array.isArray(data)){videos=data.filter(v=>v.type==='video'||v.videoId).slice(0,12);if(videos.length)break;}
+  }catch(err){}
+ }
+ searchBtn.disabled=false;
+ resultsBox.replaceChildren();
+ if(!videos||!videos.length){showStatus('Không tìm được kết quả lúc này. Máy chủ tìm kiếm có thể đang lỗi hoặc bị chặn. Anh thử lại sau hoặc dán link YouTube nhé.');return;}
+ videos.forEach(video=>{
+  if(!video.videoId)return;
+  const button=document.createElement('button');button.type='button';button.className='videoResult';
+  const thumb=document.createElement('img');thumb.loading='lazy';thumb.alt='';thumb.src='https://i.ytimg.com/vi/'+encodeURIComponent(video.videoId)+'/hqdefault.jpg';
+  const label=document.createElement('span');
+  const title=document.createElement('strong');title.textContent=video.title||'Video YouTube';
+  const meta=document.createElement('span');meta.textContent='\n'+(video.author||'')+(video.lengthSeconds?' · '+Math.floor(video.lengthSeconds/60)+':'+String(video.lengthSeconds%60).padStart(2,'0'):'');
+  label.append(title,meta);button.append(thumb,label);
+  button.addEventListener('click',()=>playFullVideo(video.videoId));
+  resultsBox.appendChild(button);
+ });
 }
 searchBtn.addEventListener('click',searchYouTube);
 ytInput.addEventListener('keydown',e=>{if(e.key==='Enter')searchYouTube();});
